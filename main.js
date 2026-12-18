@@ -216,15 +216,73 @@
     syncArmPlayback();
     syncHandMotion();
   }
-  function revealProjectTab(index) {
-    const list = projectList.getBoundingClientRect();
-    const tab = projectTabs[index].getBoundingClientRect();
-    if (tab.top < list.top + projectList.clientTop) {
-      projectList.scrollTop += tab.top - list.top - projectList.clientTop;
-    } else if (tab.bottom > list.top + projectList.clientTop + projectList.clientHeight) {
-      projectList.scrollTop += tab.bottom - list.top - projectList.clientTop - projectList.clientHeight;
-    }
+  // Keep the wheel and touch behaviour native. The controls move a group of
+  // projects at a time and the indicator follows the visible rows.
+  const projectNav = document.querySelector('.project-nav');
+  const projectRange = projectNav.querySelector('.project-range');
+  const projectTrack = projectNav.querySelector('.project-track');
+  const previousProjects = projectNav.querySelector('.project-prev');
+  const moreProjects = projectNav.querySelector('.project-next');
+  let rows = 0;
+  let firstRow = 0;
+  let settleProjects;
+
+  function syncProjectRange() {
+    const lastStart = projectTabs.length - rows;
+    const progress = Math.max(0, Math.min(1,
+      projectList.scrollTop / (projectList.scrollHeight - projectList.clientHeight || 1)));
+    firstRow = Math.round(progress * lastStart);
+    const label = `${firstRow + 1}–${firstRow + rows} of ${projectTabs.length}`;
+    if (projectRange.textContent !== label) projectRange.textContent = label;
+    projectTrack.style.setProperty('--offset', `${progress * lastStart / rows * 100}%`);
+    previousProjects.disabled = firstRow === 0;
+    moreProjects.disabled = firstRow === lastStart;
   }
+
+  function moveProjectList(start, smooth) {
+    projectList.scrollTo({
+      top: projectTabs[start].offsetTop,
+      behavior: smooth && motionAllowed() ? 'smooth' : 'instant'
+    });
+    syncProjectRange();
+  }
+
+  function revealProjectTab(index) {
+    const start = Math.min(index, Math.max(index - rows + 1, firstRow));
+    moveProjectList(start, false);
+  }
+
+  function sizeProjectList() {
+    rows = Math.min(projectTabs.length, Number(getComputedStyle(projectList).getPropertyValue('--rows')));
+    projectNav.hidden = projectTabs.length <= rows;
+    projectTrack.style.setProperty('--span', `${100 * rows / projectTabs.length}%`);
+    syncProjectRange();
+    revealProjectTab(activeProject);
+  }
+
+  function pageProjects(direction) {
+    const start = Math.max(0, Math.min(projectTabs.length - rows, firstRow + direction * rows));
+    selectProject(direction > 0 ? firstRow + rows : start);
+    moveProjectList(start, true);
+  }
+  previousProjects.addEventListener('click', () => pageProjects(-1));
+  moreProjects.addEventListener('click', () => pageProjects(1));
+  // Wait for the wheel or swipe to settle before aligning the rows. A
+  // keyboard jump can then interrupt scrolling without any residual snap.
+  projectList.addEventListener('scroll', () => {
+    syncProjectRange();
+    clearTimeout(settleProjects);
+    settleProjects = window.setTimeout(() => {
+      if (Math.abs(projectList.scrollTop - projectTabs[firstRow].offsetTop) > 1) {
+        moveProjectList(firstRow, true);
+      }
+      // Keep a visible selection without stealing focus from a keyboard
+      // user or replacing an article while someone is using its controls.
+      if (!projectLayout.contains(document.activeElement)) {
+        selectProject(Math.max(firstRow, Math.min(activeProject, firstRow + rows - 1)));
+      }
+    }, 100);
+  }, { passive: true });
   projectList.setAttribute('role', 'tablist');
   projectList.setAttribute('aria-orientation', 'vertical');
   projectTabs.forEach((tab, i) => {
@@ -273,10 +331,9 @@
     }
   }
   projectLayout.classList.add('projects-enhanced');
-  const projectHint = document.querySelector('.project-hint');
-  projectHint.hidden = false;
-  if (!matchMedia('(hover: hover)').matches) projectHint.textContent = 'Tap a project. Scroll for more.';
   selectProject(0);
+  sizeProjectList();
+  narrowProjectLayout.addEventListener('change', sizeProjectList);
   selectFromHash();
   window.addEventListener('hashchange', selectFromHash);
 
