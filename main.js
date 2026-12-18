@@ -216,6 +216,15 @@
     syncArmPlayback();
     syncHandMotion();
   }
+  function revealProjectTab(index) {
+    const list = projectList.getBoundingClientRect();
+    const tab = projectTabs[index].getBoundingClientRect();
+    if (tab.top < list.top + projectList.clientTop) {
+      projectList.scrollTop += tab.top - list.top - projectList.clientTop;
+    } else if (tab.bottom > list.top + projectList.clientTop + projectList.clientHeight) {
+      projectList.scrollTop += tab.bottom - list.top - projectList.clientTop - projectList.clientHeight;
+    }
+  }
   projectList.setAttribute('role', 'tablist');
   projectList.setAttribute('aria-orientation', 'vertical');
   projectTabs.forEach((tab, i) => {
@@ -229,7 +238,10 @@
       const readingPanel = projectPanels.some(panel => panel.contains(document.activeElement));
       if (event.pointerType === 'mouse' && !readingPanel) selectProject(i);
     });
-    tab.addEventListener('focus', () => selectProject(i));
+    tab.addEventListener('focus', () => {
+      selectProject(i);
+      revealProjectTab(i);
+    });
     tab.addEventListener('click', event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -255,12 +267,15 @@
   function selectFromHash() {
     const hash = location.hash === '#project-rotormorph' ? '#project-omnimorph' : location.hash;
     const index = projectTabs.findIndex(tab => tab.getAttribute('href') === hash);
-    if (index !== -1) selectProject(index);
+    if (index !== -1) {
+      selectProject(index);
+      revealProjectTab(index);
+    }
   }
   projectLayout.classList.add('projects-enhanced');
   const projectHint = document.querySelector('.project-hint');
   projectHint.hidden = false;
-  if (!matchMedia('(hover: hover)').matches) projectHint.textContent = 'Select a project to explore.';
+  if (!matchMedia('(hover: hover)').matches) projectHint.textContent = 'Tap a project. Scroll for more.';
   selectProject(0);
   selectFromHash();
   window.addEventListener('hashchange', selectFromHash);
