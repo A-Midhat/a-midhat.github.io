@@ -10,6 +10,8 @@
   function syncMotionButton() {
     motionButton.hidden = reducedMotion.matches;
     motionButton.querySelector('span').textContent = paused ? 'Resume sketches' : 'Pause sketches';
+    motionButton.title = motionButton.querySelector('span').textContent + ' and rotating titles';
+    motionButton.setAttribute('aria-label', motionButton.title);
     motionButton.querySelector('path').setAttribute('d', paused ? 'M5 3l7 5-7 5Z' : 'M5 3v10M11 3v10');
   }
   motionButton.addEventListener('click', () => {
@@ -18,6 +20,59 @@
     syncMotionButton();
   });
   reducedMotion.addEventListener('change', syncMotionButton);
+
+  // Keep the name still. Each drawing carries the title that goes with it.
+  const roleLine = document.querySelector('.role-line');
+  const typedRole = document.querySelector('#typed-role');
+  const drawings = [...roleLine.querySelectorAll('[data-role]')];
+  let roleIndex = 0;
+  let deleting = false;
+  let roleTimer;
+  let roleVisible = true;
+
+  function typeRole() {
+    if (!motionAllowed() || !roleVisible) return;
+    const title = drawings[roleIndex].dataset.role;
+    const length = typedRole.textContent.length + (deleting ? -1 : 1);
+    typedRole.textContent = title.slice(0, length);
+    let delay = deleting ? 36 : 70;
+    if (length === title.length) {
+      deleting = true;
+      delay = 2100;
+    } else if (length === 0) {
+      drawings[roleIndex].setAttribute('hidden', '');
+      roleIndex = (roleIndex + 1) % drawings.length;
+      drawings[roleIndex].removeAttribute('hidden');
+      deleting = false;
+      delay = 160;
+    }
+    roleTimer = window.setTimeout(typeRole, delay);
+  }
+
+  function syncTyping() {
+    clearTimeout(roleTimer);
+    const running = motionAllowed() && roleVisible;
+    roleLine.classList.toggle('is-typing', running);
+    if (!running) {
+      // Leave a complete title when paused, including mid-word.
+      typedRole.textContent = drawings[roleIndex].dataset.role;
+      deleting = true;
+    } else {
+      roleTimer = window.setTimeout(typeRole, deleting ? 2100 : 70);
+    }
+  }
+  if (motionAllowed()) typedRole.textContent = '';
+  syncTyping();
+  motionButton.addEventListener('click', syncTyping);
+  reducedMotion.addEventListener('change', syncTyping);
+  document.addEventListener('visibilitychange', syncTyping);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      if (roleVisible === entry.isIntersecting) return;
+      roleVisible = entry.isIntersecting;
+      syncTyping();
+    }).observe(roleLine);
+  }
 
   // An analytic two-link inverse-kinematics illustration, not an ML demo.
   const scene = document.querySelector('#robot-scene');
